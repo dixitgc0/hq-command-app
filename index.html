@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HQ Command & Field App</title>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; margin: 0; display: flex; flex-direction: column; height: 100vh; background: #e5ddd5; }
+        
+        /* लाइव ब्रॉडकास्ट (ऊपर का हिस्सा) */
+        .broadcast-area {
+            height: 40%; background: #000; position: relative;
+            border-bottom: 4px solid #075e54; display: flex; justify-content: center;
+        }
+        #broadcastVideo { width: 100%; height: 100%; object-fit: cover; }
+        .live-label {
+            position: absolute; top: 10px; left: 10px; background: red;
+            color: white; padding: 2px 10px; border-radius: 4px; font-weight: bold; font-size: 12px;
+        }
+
+        /* चैट एरिया */
+        .chat-area { height: 60%; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; padding-bottom: 75px; }
+        .msg { background: white; padding: 10px; margin: 5px 0; border-radius: 8px; max-width: 80%; box-shadow: 0 1px 2px rgba(0,0,0,0.1); }
+        .msg img { width: 100%; border-radius: 5px; margin-top: 5px; }
+        .loc-link { color: #075e54; font-weight: bold; text-decoration: none; display: block; margin-top: 5px; }
+
+        /* पदाधिकारी पैनल */
+        .admin-panel { background: #fff; padding: 5px; border-top: 1px solid #ddd; text-align: center; display: none; }
+
+        /* फुटर और बटन्स */
+        .footer { position: fixed; bottom: 0; width: 100%; background: #f0f0f0; padding: 10px; display: flex; align-items: center; box-sizing: border-box; gap: 10px; }
+        .input-box { flex: 1; padding: 10px; border-radius: 20px; border: 1px solid #ccc; outline: none; }
+        .icon-btn { font-size: 22px; cursor: pointer; background: none; border: none; padding: 0; }
+        .send-btn { color: #075e54; font-size: 24px; border: none; background: none; cursor: pointer; }
+
+        #camInput { display: none; }
+    </style>
+</head>
+<body>
+
+<div class="broadcast-area">
+    <div class="live-label" id="status">HQ OFFLINE</div>
+    <video id="broadcastVideo" autoplay playsinline></video>
+</div>
+
+<div class="chat-area" id="chatBox">
+    <div class="msg"><b>सिस्टम:</b> ऐप सक्रिय है। लोकेशन या फोटो भेजने के लिए नीचे बटन्स का उपयोग करें।</div>
+</div>
+
+<div id="adminControls" class="admin-panel">
+    <button onclick="startBroadcasting()" style="background:red; color:white; border:none; padding:8px 15px; border-radius:5px; font-weight:bold; cursor:pointer;">🔴 HQ लाइव ब्रॉडकास्ट शुरू करें</button>
+</div>
+
+<div class="footer">
+    <label for="camInput" class="icon-btn" title="फोटो भेजें">📷</label>
+    <input type="file" id="camInput" accept="image/*" capture="camera" onchange="sendImage(event)">
+    
+    <button class="icon-btn" onclick="sendLocation()" title="लोकेशन भेजें">📍</button>
+    
+    <input type="text" id="textInput" class="input-box" placeholder="मैसेज लिखें...">
+    <button class="send-btn" onclick="sendText()">➤</button>
+</div>
+
+<script>
+    const adminIDs = ["ADMIN01", "ADMIN02", "ADMIN03"];
+    let userRole = prompt("अपनी आईडी डालें (ADMIN01-03 सिर्फ अफसरों के लिए):").toUpperCase() || "USER";
+
+    if(adminIDs.includes(userRole)) {
+        document.getElementById('adminControls').style.display = 'block';
+    }
+
+    // --- लोकेशन शेयरिंग फंक्शन ---
+    function sendLocation() {
+        if (navigator.geolocation) {
+            navigator.geolocation.getCurrentPosition((position) => {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+                const mapUrl = `https://www.google.com/maps?q=${lat},${lon}`;
+                
+                addMessage(`📍 मेरी लोकेशन:<br><a href="${mapUrl}" target="_blank" class="loc-link">मैप पर देखें ↗</a>`);
+            }, () => {
+                alert("लोकेशन एक्सेस करने में विफल। कृपया परमिशन दें।");
+            });
+        } else {
+            alert("आपका ब्राउज़र लोकेशन सपोर्ट नहीं करता।");
+        }
+    }
+
+    // --- फोटो भेजना ---
+    function sendImage(event) {
+        const file = event.target.files[0];
+        if (file) {
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                addMessage(`<img src="${e.target.result}">`);
+            };
+            reader.readAsDataURL(file);
+        }
+    }
+
+    // --- टेक्स्ट भेजना ---
+    function sendText() {
+        const input = document.getElementById('textInput');
+        if(input.value.trim() !== "") {
+            addMessage(input.value);
+            input.value = "";
+        }
+    }
+
+    // --- चैट में मैसेज जोड़ने का कॉमन फंक्शन ---
+    function addMessage(content) {
+        const chatBox = document.getElementById('chatBox');
+        const div = document.createElement('div');
+        div.className = 'msg';
+        div.style.alignSelf = 'flex-end';
+        div.style.background = '#dcf8c6';
+        div.innerHTML = `<b>${userRole}:</b><br>${content}`;
+        chatBox.appendChild(div);
+        chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    // --- लाइव ब्रॉडकास्ट (केवल 3 अफसर) ---
+    async function startBroadcasting() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            document.getElementById('broadcastVideo').srcObject = stream;
+            document.getElementById('status').innerText = "HQ LIVE TELECAST";
+        } catch (err) {
+            alert("कैमरा त्रुटि: " + err);
+        }
+    }
+</script>
+
+</body>
+</html>
